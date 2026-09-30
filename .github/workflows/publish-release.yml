@@ -197,6 +197,7 @@ permissions:
 
 jobs:
   build:
+    name: Detect and build release packages
     # Fires on push-to-main (stable; a merged release PR lands a commit here),
     # on stable manual workflow_dispatch from main (retry escape hatch), or on
     # prerelease manual workflow_dispatch from any selected branch. Canary
@@ -1011,6 +1012,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   publish:
+    name: Publish to npm and PyPI
     needs: [build, build-kotlin]
     # Single publish job for BOTH modes. Runs whenever the build job has
     # something to publish (stable: detected packages; prerelease: in-scope
@@ -1605,6 +1607,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   publish-dotnet:
+    name: Publish to NuGet
     needs: [build, build-kotlin, publish]
     # The NuGet lane runs after npm/PyPI. That sequencing avoids racing over
     # tags/GitHub Releases on mixed releases and prevents a NuGet publish after
@@ -2406,6 +2409,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   notify:
+    name: Notify release results
     needs:
       [
         build,
@@ -2719,6 +2723,7 @@ jobs:
   # the publish job is gated off; prerelease bump still runs in the build
   # job, so we can summarize the planned canary set here).
   dry_run_summary:
+    name: Summarize release dry run
     needs: [build, build-kotlin]
     if: always() && github.event_name == 'workflow_dispatch' && inputs.dry_run == true
     runs-on: ubuntu-latest
