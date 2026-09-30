@@ -9,7 +9,7 @@ name: Lint Release Workflows
 # a workflow does not drown an unrelated PR in pre-existing lint noise — read that
 # list, not this comment, for the current scope. Everything else under
 # .github/workflows/ is unlinted; widening is a one-line change plus whatever it
-# turns up. shellcheck covers scripts/release/*.sh only.
+# turns up. shellcheck also covers composite actions and Kotlin release helper.
 #
 # `paths:` below deliberately mirrors that scope rather than watching
 # .github/workflows/** wholesale. Two reasons, both learned from getting it wrong:
@@ -33,6 +33,8 @@ on:
   push:
     branches: [main]
     paths:
+      - "sdks/community/kotlin/library/**/*.gradle.kts"
+      - "sdks/community/kotlin/publish.sh"
       - ".github/workflows/prepare-release.yml"
       - ".github/workflows/publish-release.yml"
       - ".github/workflows/canary.yml"
@@ -50,6 +52,8 @@ on:
       - "nx.json"
   pull_request:
     paths:
+      - "sdks/community/kotlin/library/**/*.gradle.kts"
+      - "sdks/community/kotlin/publish.sh"
       - ".github/workflows/prepare-release.yml"
       - ".github/workflows/publish-release.yml"
       - ".github/workflows/canary.yml"
@@ -86,13 +90,13 @@ jobs:
       # reviewdog's github-check reporter creates the check run that carries the
       # annotations; without it, findings are enforced by exit code alone and nothing
       # visible says why the job failed.
-      checks: write  # create the check run reviewdog reports annotations through
+      checks: write # create the check run reviewdog reports annotations through
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Run actionlint on release workflows
-        uses: reviewdog/action-actionlint@2085657ab2c7f48c58edcc767fba576f63bea76b  # v1.77.0
+        uses: reviewdog/action-actionlint@2085657ab2c7f48c58edcc767fba576f63bea76b # v1.77.0
         with:
           reporter: github-check
           level: error
@@ -121,7 +125,7 @@ jobs:
   shellcheck:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Install shellcheck
@@ -139,7 +143,7 @@ jobs:
           # A `**` glob there silently matches nothing — a lint job that quietly checks
           # nothing is worse than no job. This form runs identically in both, which
           # means it can be verified locally instead of only in CI.
-          find_sh() { find scripts/release .github/actions -name '*.sh' -type f "$@"; }
+          find_sh() { find scripts/release .github/actions sdks/community/kotlin/publish.sh -name '*.sh' -type f "$@"; }
           count=$(find_sh | wc -l | tr -d ' ')
           if [ "$count" -eq 0 ]; then
             echo "::error::No shell scripts matched — the search is wrong, not the repo."
@@ -148,7 +152,7 @@ jobs:
           fi
           echo "shellchecking ${count} file(s):"
           find_sh | sort | sed 's/^/  /'
-          find_sh -print0 | sort -z | xargs -0 shellcheck --severity=warning
+          find_sh -print0 | xargs -0 shellcheck --severity=warning
 
   python-toolchain-pins:
     name: python-toolchain-pins
@@ -166,7 +170,7 @@ jobs:
     # hand-maintained list against the file it is supposed to mirror.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Verify workflow pins match .github/python-toolchain.env
@@ -179,7 +183,7 @@ jobs:
     # or silently skip a package (missing from nx.json).
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Verify nx.json and release.config.json are in sync
@@ -193,7 +197,7 @@ jobs:
     # scopes lingered), so this guard fails CI whenever they diverge again.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Verify release scope dropdowns match release.config.json
@@ -207,11 +211,11 @@ jobs:
     # for resolution but wrong in PR bodies, release notes and human summaries.
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - name: Setup Python
-        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - name: Verify config package names match manifests

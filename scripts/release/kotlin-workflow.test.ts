@@ -73,7 +73,7 @@ function state(kotlin = "success", mode = "stable", count = "3"): any {
     },
     "build-kotlin": {
       result: kotlin,
-      outputs: { count, native_required: count !== "0" ? "true" : "false" },
+      outputs: { count, staging_required: count !== "0" ? "true" : "false" },
     },
     publish: { result: "success" },
     "publish-dotnet": { result: "success" },
@@ -88,7 +88,7 @@ for (const lane of [
 ]) {
   test(`${lane}: real YAML gates failure, cancellation, dry-run and accepts skipped predecessors`, () => {
     const block = job(lane);
-    assert.match(block, /needs:.*build-kotlin/);
+    assert.match(block, /needs:\s*\[[^\]]*build-kotlin/);
     const expr = condition(block);
     assert.equal(evaluate(expr, state()), true);
     for (const outcome of ["failure", "cancelled"])
@@ -125,7 +125,7 @@ test("stable Kotlin detection is full scope and transfers an envelope including 
   const build = job("build-kotlin");
   assert.equal(evaluate(condition(build), state()), true);
   assert.doesNotMatch(condition(build), /scope/);
-  assert.match(build, /native_required:/);
+  assert.match(build, /staging_required:/);
   assert.doesNotMatch(build, /secrets\.(?:SONATYPE|GPG)/);
   assert.match(build, /retention-days: 90/);
   for (const path of [
@@ -188,8 +188,8 @@ test("earlier cleanup waits for no pending Kotlin and remote failures are not ig
   }
 });
 test("summary and notification depend on Kotlin detection and publishing", () => {
-  assert.match(job("dry_run_summary"), /needs:.*build-kotlin/);
-  assert.match(job("notify"), /needs:.*publish-kotlin/);
+  assert.match(job("dry_run_summary"), /needs:\s*\[[^\]]*build-kotlin/);
+  assert.match(job("notify"), /needs:\s*\[[^\]]*publish-kotlin/);
   assert.match(job("notify"), /KOTLIN_PACKAGES:/);
   assert.match(job("notify"), /JAVA_INTENDED/);
   assert.match(job("notify"), /KOTLIN_INTENDED/);
@@ -312,7 +312,7 @@ for (const malformed of ["tags", "releases", "intent-version", "manifest"]) {
     }
   });
 }
-test("actual detection reads earlier daily releases and native_required dry-run truthfully", () => {
+test("actual detection reads earlier daily releases and staging_required dry-run truthfully", () => {
   const root = fixture();
   try {
     json(root, "kotlin-tags.json", [[{ ref: "refs/tags/kotlin-core@0.4.2" }]]);
@@ -370,7 +370,7 @@ test("actual detection reads earlier daily releases and native_required dry-run 
       );
       assert.equal(run.status, 0, run.stderr);
       const output = readFileSync(join(root, "outputs"), "utf8");
-      assert.ok(output.includes("native_required=" + required + "\n"));
+      assert.ok(output.includes("staging_required=" + required + "\n"));
       assert.ok(
         output.includes(
           "artifact_name=" +
@@ -625,3 +625,81 @@ for number in (1,2):
     }
   });
 }
+
+for (const scenario of ["cross-day", "all-recorded", "malformed"] as const)
+  test(`actual Kotlin record step avoids duplicate reviewed notes: ${scenario}`, () => {
+    const root = fixture();
+    try {
+      const client = { name: "kotlin-client", version: "0.4.2" };
+      const packages = [package_, client];
+      json(
+        root,
+        "releases.json",
+        scenario === "malformed"
+          ? [{ body: 1 }]
+          : [
+              [
+                {
+                  body:
+                    "Reviewed core once\n<!-- ag-ui-published: kotlin-core@0.4.2 -->" +
+                    (scenario === "all-recorded"
+                      ? "\n<!-- ag-ui-published: kotlin-client@0.4.2 -->"
+                      : ""),
+                },
+              ],
+            ],
+      );
+      writeFileSync(
+        join(root, "bin/gh"),
+        '#!/bin/sh\ncat "$RUNNER_TEMP/releases.json"\n',
+        { mode: 0o755 },
+      );
+      writeFileSync(
+        join(root, "bin/bash"),
+        '#!/bin/sh\nprintf "%s\\n" "$*" >> "$RUNNER_TEMP/calls"\n',
+        { mode: 0o755 },
+      );
+      const step = stepBlock(
+        "publish-kotlin",
+        "Record and reconcile verified Kotlin packages",
+      );
+      const code = step
+        .split("        run: |\n")[1]
+        .split("\n")
+        .map((line) => line.slice(10))
+        .join("\n");
+      const result = spawnSync("/bin/bash", ["-c", code], {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          PATH: join(root, "bin") + ":" + process.env.PATH,
+          RUNNER_TEMP: root,
+          GITHUB_REPOSITORY: "ag-ui-protocol/ag-ui",
+          KOTLIN_PACKAGES: JSON.stringify(packages),
+        },
+      });
+      if (scenario === "malformed") {
+        assert.notEqual(result.status, 0);
+        assert.equal(existsSync(join(root, "calls")), false);
+      } else {
+        assert.equal(result.status, 0, result.stderr);
+        const calls = readFileSync(join(root, "calls"), "utf8")
+          .trim()
+          .split("\n");
+        assert.ok(
+          calls[0].includes(JSON.stringify(packages)),
+          "tags retain full union",
+        );
+        assert.equal(calls.length, scenario === "all-recorded" ? 1 : 3);
+        for (const call of calls.slice(1)) {
+          assert.ok(
+            call.includes(JSON.stringify([client])),
+            "only globally missing client notes are created/reconciled",
+          );
+          assert.ok(!call.includes("kotlin-core"));
+        }
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });

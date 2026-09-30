@@ -17,6 +17,10 @@ After merge, the publish workflow tests and stages the multiplatform artifacts,
 publishes them to Maven Central, verifies their availability, and records the
 release using the reviewed changelog text.
 
+Scope clarification (2026-09-30): persistent ARM64/x64 simulator CI and any
+additional mandatory release gate are a separate follow-up. This integration
+retains the existing tests and all 18 publication targets.
+
 ## Current behavior and cause of the gap
 
 - `scripts/release/release.config.json` enrolls Java and the Spring Java
