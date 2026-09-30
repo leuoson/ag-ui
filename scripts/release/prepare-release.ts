@@ -73,7 +73,7 @@ function parseArgs(): CliArgs {
 
   if (!parsed.scope || !parsed.bump) {
     console.error(
-      "Usage: prepare-release.ts --scope <scope> --bump <patch|minor|major|prerelease> [--preid alpha] [--dry-run]"
+      "Usage: prepare-release.ts --scope <scope> --bump <patch|minor|major|prerelease> [--preid alpha] [--dry-run]",
     );
     process.exit(1);
   }
@@ -99,9 +99,7 @@ interface SemVer {
 
 function parseSemVer(version: string): SemVer {
   // Handles X.Y.Z and X.Y.Z-tag.N
-  const match = version.match(
-    /^(\d+)\.(\d+)\.(\d+)(?:-(.+))?$/
-  );
+  const match = version.match(/^(\d+)\.(\d+)\.(\d+)(?:-(.+))?$/);
   if (!match) {
     throw new Error(`Cannot parse version: ${version}`);
   }
@@ -121,27 +119,45 @@ function formatSemVer(v: SemVer): string {
 function bumpVersion(
   current: string,
   bump: CliArgs["bump"],
-  preid: string
+  preid: string,
 ): string {
   const v = parseSemVer(current);
 
   switch (bump) {
     case "major":
-      return formatSemVer({ major: v.major + 1, minor: 0, patch: 0, prerelease: null });
+      return formatSemVer({
+        major: v.major + 1,
+        minor: 0,
+        patch: 0,
+        prerelease: null,
+      });
     case "minor":
-      return formatSemVer({ major: v.major, minor: v.minor + 1, patch: 0, prerelease: null });
+      return formatSemVer({
+        major: v.major,
+        minor: v.minor + 1,
+        patch: 0,
+        prerelease: null,
+      });
     case "patch":
       if (v.prerelease) {
         // If currently a prerelease, patch bump just drops the prerelease
         return formatSemVer({ ...v, prerelease: null });
       }
-      return formatSemVer({ major: v.major, minor: v.minor, patch: v.patch + 1, prerelease: null });
+      return formatSemVer({
+        major: v.major,
+        minor: v.minor,
+        patch: v.patch + 1,
+        prerelease: null,
+      });
     case "prerelease": {
       if (v.prerelease) {
         // Already a prerelease — increment the numeric suffix
         const match = v.prerelease.match(/^(.+)\.(\d+)$/);
         if (match && match[1] === preid) {
-          return formatSemVer({ ...v, prerelease: `${preid}.${parseInt(match[2], 10) + 1}` });
+          return formatSemVer({
+            ...v,
+            prerelease: `${preid}.${parseInt(match[2], 10) + 1}`,
+          });
         }
         // Different preid or no numeric suffix — start at 0
         return formatSemVer({ ...v, prerelease: `${preid}.0` });
@@ -168,7 +184,11 @@ function toPep440(version: string): string {
 
   const match = v.prerelease.match(/^(alpha|beta|rc)\.(\d+)$/);
   if (match) {
-    const pep440Map: Record<string, string> = { alpha: "a", beta: "b", rc: "rc" };
+    const pep440Map: Record<string, string> = {
+      alpha: "a",
+      beta: "b",
+      rc: "rc",
+    };
     return `${base}${pep440Map[match[1]]}${match[2]}`;
   }
 
@@ -186,7 +206,7 @@ function toPep440(version: string): string {
 function bumpPythonVersion(
   current: string,
   bump: CliArgs["bump"],
-  preid: string
+  preid: string,
 ): string {
   // Parse PEP 440 version: X.Y.Z or X.Y.ZaN, X.Y.ZbN, X.Y.ZrcN
   const preMatch = current.match(/^(\d+\.\d+\.\d+)(a|b|rc)(\d+)$/);
@@ -205,13 +225,21 @@ function bumpPythonVersion(
         return toPep440(bumped);
       }
       case "prerelease": {
-        const tagMap: Record<string, string> = { a: "alpha", b: "beta", rc: "rc" };
+        const tagMap: Record<string, string> = {
+          a: "alpha",
+          b: "beta",
+          rc: "rc",
+        };
         const npmPreid = tagMap[tag] || "alpha";
         if (npmPreid === preid) {
           return `${base}${tag}${num + 1}`;
         }
         // Different preid — check if it's a known PEP 440 tag
-        const knownTags: Record<string, string> = { alpha: "a", beta: "b", rc: "rc" };
+        const knownTags: Record<string, string> = {
+          alpha: "a",
+          beta: "b",
+          rc: "rc",
+        };
         const preidParts = preid.split(".");
         const preidName = preidParts[0];
         if (knownTags[preidName]) {
@@ -240,7 +268,11 @@ function bumpPythonVersion(
     case "patch":
       return `${major}.${minor}.${patch + 1}`;
     case "prerelease": {
-      const knownTags: Record<string, string> = { alpha: "a", beta: "b", rc: "rc" };
+      const knownTags: Record<string, string> = {
+        alpha: "a",
+        beta: "b",
+        rc: "rc",
+      };
       const preidParts = preid.split(".");
       const preidName = preidParts[0];
       if (knownTags[preidName]) {
@@ -295,19 +327,22 @@ function writeTsVersion(pkgJsonPath: string, newVersion: string): void {
 
 function readPyVersion(pyprojectPath: string): string {
   const content = fs.readFileSync(pyprojectPath, "utf-8");
-  const lines = content.split('\n');
+  const lines = content.split("\n");
   let inProjectSection = false;
   let inPoetrySection = false;
 
   for (const line of lines) {
     const trimmed = line.trim();
     // Detect section headers: lines starting with [ but not [[ (TOML array of tables)
-    if (trimmed.startsWith('[') && !trimmed.startsWith('[[')) {
-      inProjectSection = trimmed === '[project]';
-      inPoetrySection = trimmed === '[tool.poetry]';
+    if (trimmed.startsWith("[") && !trimmed.startsWith("[[")) {
+      inProjectSection = trimmed === "[project]";
+      inPoetrySection = trimmed === "[tool.poetry]";
       continue;
     }
-    if ((inProjectSection || inPoetrySection) && trimmed.startsWith('version')) {
+    if (
+      (inProjectSection || inPoetrySection) &&
+      trimmed.startsWith("version")
+    ) {
       const match = trimmed.match(/^version\s*=\s*"([^"]+)"/);
       if (match) return match[1];
     }
@@ -318,7 +353,7 @@ function readPyVersion(pyprojectPath: string): string {
 
 function writePyVersion(pyprojectPath: string, newVersion: string): void {
   const content = fs.readFileSync(pyprojectPath, "utf-8");
-  const lines = content.split('\n');
+  const lines = content.split("\n");
   let inProjectSection = false;
   let inPoetrySection = false;
   let replaced = false;
@@ -326,15 +361,21 @@ function writePyVersion(pyprojectPath: string, newVersion: string): void {
   for (let i = 0; i < lines.length; i++) {
     const trimmed = lines[i].trim();
     // Detect section headers: lines starting with [ but not [[ (TOML array of tables)
-    if (trimmed.startsWith('[') && !trimmed.startsWith('[[')) {
-      inProjectSection = trimmed === '[project]';
-      inPoetrySection = trimmed === '[tool.poetry]';
+    if (trimmed.startsWith("[") && !trimmed.startsWith("[[")) {
+      inProjectSection = trimmed === "[project]";
+      inPoetrySection = trimmed === "[tool.poetry]";
       continue;
     }
-    if ((inProjectSection || inPoetrySection) && trimmed.startsWith('version')) {
+    if (
+      (inProjectSection || inPoetrySection) &&
+      trimmed.startsWith("version")
+    ) {
       const match = lines[i].match(/^(\s*version\s*=\s*)"[^"]*"/);
       if (match) {
-        lines[i] = lines[i].replace(/^(\s*version\s*=\s*)"[^"]*"/, `$1"${newVersion}"`);
+        lines[i] = lines[i].replace(
+          /^(\s*version\s*=\s*)"[^"]*"/,
+          `$1"${newVersion}"`,
+        );
         replaced = true;
         break;
       }
@@ -345,7 +386,7 @@ function writePyVersion(pyprojectPath: string, newVersion: string): void {
     throw new Error(`Cannot find version field in ${pyprojectPath}`);
   }
 
-  fs.writeFileSync(pyprojectPath, lines.join('\n'), "utf-8");
+  fs.writeFileSync(pyprojectPath, lines.join("\n"), "utf-8");
 }
 
 /**
@@ -386,7 +427,10 @@ function writePyVersion(pyprojectPath: string, newVersion: string): void {
  * crew-ai 0.3.0 (#2366) and aws-strands 0.2.5 (#2374) both needed a hand-pushed
  * "sync uv.lock" commit before their release PRs could go green.
  */
-function relockPythonPackage(repoRoot: string, pyprojectPath: string): string[] {
+function relockPythonPackage(
+  repoRoot: string,
+  pyprojectPath: string,
+): string[] {
   const pkgDir = path.dirname(pyprojectPath);
   const lockPath = path.join(pkgDir, "uv.lock");
 
@@ -477,7 +521,9 @@ function findPathDependentLocks(repoRoot: string, pkgDir: string): string[] {
     // still fails `uv lock --check` when that version moves.
     const sources = fs
       .readFileSync(lockPath, "utf-8")
-      .matchAll(/^source = \{ (?:directory|editable|virtual) = "([^"]+)" \}$/gm);
+      .matchAll(
+        /^source = \{ (?:directory|editable|virtual) = "([^"]+)" \}$/gm,
+      );
     for (const [, rel] of sources) {
       if (path.resolve(lockDir, rel) === pkgDir) return true;
     }
@@ -487,7 +533,9 @@ function findPathDependentLocks(repoRoot: string, pkgDir: string): string[] {
 
 function readDotnetVersion(propsPath: string): string {
   const content = fs.readFileSync(propsPath, "utf-8");
-  const match = content.match(/<VersionPrefix(?:\s+[^>]*)?>([^<]+)<\/VersionPrefix>/);
+  const match = content.match(
+    /<VersionPrefix(?:\s+[^>]*)?>([^<]+)<\/VersionPrefix>/,
+  );
   if (!match) {
     throw new Error(`Cannot read <VersionPrefix> from ${propsPath}`);
   }
@@ -535,7 +583,10 @@ interface ElementRange {
  * ["project", "parent", "version"]. Offsets index into the ORIGINAL string, so
  * a caller can splice a replacement in directly.
  */
-function findElementRanges(content: string, elementPath: string[]): ElementRange[] {
+function findElementRanges(
+  content: string,
+  elementPath: string[],
+): ElementRange[] {
   const scannable = stripXmlComments(content);
   // Tag names may be namespaced (ns:version); attributes are skipped.
   const tagRe = /<(\/?)([A-Za-z_][\w.:-]*)(?:\s[^>]*?)?(\/?)>/g;
@@ -560,7 +611,9 @@ function findElementRanges(content: string, elementPath: string[]): ElementRange
       const start = match.index + full.length;
       const end = scannable.indexOf(`</${name}>`, start);
       if (end === -1) {
-        throw new Error(`Unterminated <${name}> in pom while reading ${elementPath.join(">")}`);
+        throw new Error(
+          `Unterminated <${name}> in pom while reading ${elementPath.join(">")}`,
+        );
       }
       ranges.push({ start, end });
     }
@@ -569,7 +622,10 @@ function findElementRanges(content: string, elementPath: string[]): ElementRange
   return ranges;
 }
 
-function findSingleElementRange(content: string, elementPath: string[]): ElementRange | null {
+function findSingleElementRange(
+  content: string,
+  elementPath: string[],
+): ElementRange | null {
   const ranges = findElementRanges(content, elementPath);
   return ranges.length > 0 ? ranges[0] : null;
 }
@@ -584,7 +640,11 @@ function readMavenVersion(pomPath: string): string {
   return content.slice(range.start, range.end).trim();
 }
 
-function replaceRange(content: string, range: ElementRange, value: string): string {
+function replaceRange(
+  content: string,
+  range: ElementRange,
+  value: string,
+): string {
   return content.slice(0, range.start) + value + content.slice(range.end);
 }
 
@@ -599,13 +659,23 @@ function writeMavenVersion(pomPath: string, newVersion: string): string[] {
   if (!rootRange) {
     throw new Error(`Cannot find project <version> in ${pomPath}`);
   }
-  fs.writeFileSync(pomPath, replaceRange(rootContent, rootRange, newVersion), "utf-8");
+  fs.writeFileSync(
+    pomPath,
+    replaceRange(rootContent, rootRange, newVersion),
+    "utf-8",
+  );
 
   const written = [pomPath];
   const reactorDir = path.dirname(pomPath);
 
-  for (const moduleRange of findElementRanges(rootContent, ["project", "modules", "module"])) {
-    const moduleName = rootContent.slice(moduleRange.start, moduleRange.end).trim();
+  for (const moduleRange of findElementRanges(rootContent, [
+    "project",
+    "modules",
+    "module",
+  ])) {
+    const moduleName = rootContent
+      .slice(moduleRange.start, moduleRange.end)
+      .trim();
     const modulePom = path.join(reactorDir, moduleName, "pom.xml");
     if (!fs.existsSync(modulePom)) {
       throw new Error(
@@ -613,13 +683,21 @@ function writeMavenVersion(pomPath: string, newVersion: string): string[] {
       );
     }
     const moduleContent = fs.readFileSync(modulePom, "utf-8");
-    const parentRange = findSingleElementRange(moduleContent, ["project", "parent", "version"]);
+    const parentRange = findSingleElementRange(moduleContent, [
+      "project",
+      "parent",
+      "version",
+    ]);
     if (!parentRange) {
       // A module without an inherited parent version is not part of this
       // reactor's shared version and bumping the root would silently orphan it.
       throw new Error(`Cannot find <parent><version> in ${modulePom}`);
     }
-    fs.writeFileSync(modulePom, replaceRange(moduleContent, parentRange, newVersion), "utf-8");
+    fs.writeFileSync(
+      modulePom,
+      replaceRange(moduleContent, parentRange, newVersion),
+      "utf-8",
+    );
     written.push(modulePom);
   }
 
@@ -627,15 +705,27 @@ function writeMavenVersion(pomPath: string, newVersion: string): string[] {
 }
 
 /** Verify every module's parent version matches the reactor version. */
-function readMavenModuleParentVersions(pomPath: string): Record<string, string> {
+function readMavenModuleParentVersions(
+  pomPath: string,
+): Record<string, string> {
   const rootContent = fs.readFileSync(pomPath, "utf-8");
   const reactorDir = path.dirname(pomPath);
   const versions: Record<string, string> = {};
-  for (const moduleRange of findElementRanges(rootContent, ["project", "modules", "module"])) {
-    const moduleName = rootContent.slice(moduleRange.start, moduleRange.end).trim();
+  for (const moduleRange of findElementRanges(rootContent, [
+    "project",
+    "modules",
+    "module",
+  ])) {
+    const moduleName = rootContent
+      .slice(moduleRange.start, moduleRange.end)
+      .trim();
     const modulePom = path.join(reactorDir, moduleName, "pom.xml");
     const moduleContent = fs.readFileSync(modulePom, "utf-8");
-    const parentRange = findSingleElementRange(moduleContent, ["project", "parent", "version"]);
+    const parentRange = findSingleElementRange(moduleContent, [
+      "project",
+      "parent",
+      "version",
+    ]);
     versions[moduleName] = parentRange
       ? moduleContent.slice(parentRange.start, parentRange.end).trim()
       : "";
@@ -643,7 +733,11 @@ function readMavenModuleParentVersions(pomPath: string): Record<string, string> 
   return versions;
 }
 
-function getVersionFilePath(repoRoot: string, pkg: PackageConfig, versionSource?: string): string {
+function getVersionFilePath(
+  repoRoot: string,
+  pkg: PackageConfig,
+  versionSource?: string,
+): string {
   if (pkg.ecosystem === "typescript") {
     return path.join(repoRoot, pkg.path, "package.json");
   }
@@ -654,7 +748,7 @@ function getVersionFilePath(repoRoot: string, pkg: PackageConfig, versionSource?
     // to declare it.
     if (!versionSource) {
       throw new Error(
-        `Scope for ${pkg.name} must declare a "versionSource" pointing at its Directory.Build.props`
+        `Scope for ${pkg.name} must declare a "versionSource" pointing at its Directory.Build.props`,
       );
     }
     return path.join(repoRoot, versionSource);
@@ -664,7 +758,7 @@ function getVersionFilePath(repoRoot: string, pkg: PackageConfig, versionSource?
     // The scope names that source so each release updates its own root.
     if (!versionSource) {
       throw new Error(
-        `Scope for ${pkg.name} must declare a "versionSource" pointing at its reactor pom.xml or root build.gradle.kts`
+        `Scope for ${pkg.name} must declare a "versionSource" pointing at its reactor pom.xml or root build.gradle.kts`,
       );
     }
     return path.join(repoRoot, versionSource);
@@ -672,7 +766,11 @@ function getVersionFilePath(repoRoot: string, pkg: PackageConfig, versionSource?
   return path.join(repoRoot, pkg.path, "pyproject.toml");
 }
 
-function readVersionFile(filePath: string, ecosystem: PackageConfig["ecosystem"], buildSystem?: PackageConfig["buildSystem"]): string {
+function readVersionFile(
+  filePath: string,
+  ecosystem: PackageConfig["ecosystem"],
+  buildSystem?: PackageConfig["buildSystem"],
+): string {
   if (ecosystem === "maven" && buildSystem === "gradle") {
     return parseGradleVersion(fs.readFileSync(filePath, "utf8")).version;
   }
@@ -688,7 +786,11 @@ function readVersionFile(filePath: string, ecosystem: PackageConfig["ecosystem"]
   return readPyVersion(filePath);
 }
 
-function readVersion(repoRoot: string, pkg: PackageConfig, versionSource?: string): string {
+function readVersion(
+  repoRoot: string,
+  pkg: PackageConfig,
+  versionSource?: string,
+): string {
   const filePath = getVersionFilePath(repoRoot, pkg, versionSource);
   return readVersionFile(filePath, pkg.ecosystem, pkg.buildSystem);
 }
@@ -699,11 +801,15 @@ function writeVersionFile(
   filePath: string,
   ecosystem: PackageConfig["ecosystem"],
   newVersion: string,
-  buildSystem?: PackageConfig["buildSystem"]
+  buildSystem?: PackageConfig["buildSystem"],
 ): string[] {
   if (ecosystem === "maven" && buildSystem === "gradle") {
     const original = fs.readFileSync(filePath, "utf8");
-    fs.writeFileSync(filePath, replaceGradleVersion(original, newVersion), "utf8");
+    fs.writeFileSync(
+      filePath,
+      replaceGradleVersion(original, newVersion),
+      "utf8",
+    );
     return [filePath];
   }
   if (ecosystem === "typescript") {
@@ -726,17 +832,23 @@ function writeVersion(
   repoRoot: string,
   pkg: PackageConfig,
   newVersion: string,
-  versionSource?: string
+  versionSource?: string,
 ): string[] {
   const filePath = getVersionFilePath(repoRoot, pkg, versionSource);
-  return writeVersionFile(repoRoot, filePath, pkg.ecosystem, newVersion, pkg.buildSystem);
+  return writeVersionFile(
+    repoRoot,
+    filePath,
+    pkg.ecosystem,
+    newVersion,
+    pkg.buildSystem,
+  );
 }
 
 function computeNewVersion(
   current: string,
   bump: CliArgs["bump"],
   preid: string,
-  ecosystem: PackageConfig["ecosystem"]
+  ecosystem: PackageConfig["ecosystem"],
 ): string {
   if (ecosystem === "python") {
     return bumpPythonVersion(current, bump, preid);
@@ -761,7 +873,9 @@ function main(): void {
     process.env.PREPARE_RELEASE_ROOT ?? path.resolve(__dirname, "../..");
 
   const configPath = path.join(repoRoot, "scripts/release/release.config.json");
-  const config: ReleaseConfig = JSON.parse(fs.readFileSync(configPath, "utf-8"));
+  const config: ReleaseConfig = JSON.parse(
+    fs.readFileSync(configPath, "utf-8"),
+  );
 
   const scopeConfig = config.scopes[args.scope];
   if (!scopeConfig) {
@@ -799,16 +913,45 @@ function main(): void {
     if (!versionSourceEcosystem) {
       throw new Error(`Scope ${args.scope} has no packages`);
     }
-    const currentVersion = readVersionFile(versionSourcePath, versionSourceEcosystem, versionSourceBuildSystem);
-    const newVersion = computeNewVersion(currentVersion, args.bump, args.preid, versionSourceEcosystem);
+    const currentVersion = readVersionFile(
+      versionSourcePath,
+      versionSourceEcosystem,
+      versionSourceBuildSystem,
+    );
+    const newVersion = computeNewVersion(
+      currentVersion,
+      args.bump,
+      args.preid,
+      versionSourceEcosystem,
+    );
 
-    console.error(`[${args.scope}] Shared version: ${currentVersion} -> ${newVersion}`);
+    console.error(
+      `[${args.scope}] Shared version: ${currentVersion} -> ${newVersion}`,
+    );
 
-    if (versionSourceEcosystem === "dotnet" && args.bump !== "prerelease" && !args.dryRun) {
-      recordWritten(writeVersionFile(repoRoot, versionSourcePath, versionSourceEcosystem, newVersion, versionSourceBuildSystem));
-      const written = readVersionFile(versionSourcePath, versionSourceEcosystem, versionSourceBuildSystem);
+    if (
+      versionSourceEcosystem === "dotnet" &&
+      args.bump !== "prerelease" &&
+      !args.dryRun
+    ) {
+      recordWritten(
+        writeVersionFile(
+          repoRoot,
+          versionSourcePath,
+          versionSourceEcosystem,
+          newVersion,
+          versionSourceBuildSystem,
+        ),
+      );
+      const written = readVersionFile(
+        versionSourcePath,
+        versionSourceEcosystem,
+        versionSourceBuildSystem,
+      );
       if (written !== newVersion) {
-        console.error(`ERROR: Verification failed for ${scopeConfig.versionSource}: expected ${newVersion}, got ${written}`);
+        console.error(
+          `ERROR: Verification failed for ${scopeConfig.versionSource}: expected ${newVersion}, got ${written}`,
+        );
         process.exit(1);
       }
     }
@@ -816,10 +959,24 @@ function main(): void {
     // Maven/Gradle writes its shared source for every bump type, including
     // prerelease. Unlike .NET, these versions are stored in the source file.
     if (versionSourceEcosystem === "maven" && !args.dryRun) {
-      recordWritten(writeVersionFile(repoRoot, versionSourcePath, versionSourceEcosystem, newVersion, versionSourceBuildSystem));
-      const written = readVersionFile(versionSourcePath, versionSourceEcosystem, versionSourceBuildSystem);
+      recordWritten(
+        writeVersionFile(
+          repoRoot,
+          versionSourcePath,
+          versionSourceEcosystem,
+          newVersion,
+          versionSourceBuildSystem,
+        ),
+      );
+      const written = readVersionFile(
+        versionSourcePath,
+        versionSourceEcosystem,
+        versionSourceBuildSystem,
+      );
       if (written !== newVersion) {
-        console.error(`ERROR: Verification failed for ${scopeConfig.versionSource}: expected ${newVersion}, got ${written}`);
+        console.error(
+          `ERROR: Verification failed for ${scopeConfig.versionSource}: expected ${newVersion}, got ${written}`,
+        );
         process.exit(1);
       }
       // A module left on the old parent version makes the reactor unbuildable,
@@ -847,14 +1004,24 @@ function main(): void {
         : getVersionFilePath(repoRoot, pkg, scopeConfig.versionSource);
       const relPath = path.relative(repoRoot, filePath);
 
-      const versionToWrite = pkg.ecosystem === 'python' ? toPep440(newVersion) : newVersion;
+      const versionToWrite =
+        pkg.ecosystem === "python" ? toPep440(newVersion) : newVersion;
 
       if (!sharedVersionSourceFile && !args.dryRun) {
-        recordWritten(writeVersion(repoRoot, pkg, versionToWrite, scopeConfig.versionSource));
+        recordWritten(
+          writeVersion(
+            repoRoot,
+            pkg,
+            versionToWrite,
+            scopeConfig.versionSource,
+          ),
+        );
         // Verify
         const written = readVersion(repoRoot, pkg, scopeConfig.versionSource);
         if (written !== versionToWrite) {
-          console.error(`ERROR: Verification failed for ${pkg.name}: expected ${versionToWrite}, got ${written}`);
+          console.error(
+            `ERROR: Verification failed for ${pkg.name}: expected ${versionToWrite}, got ${written}`,
+          );
           process.exit(1);
         }
       }
@@ -873,19 +1040,38 @@ function main(): void {
   } else {
     // Each package has its own version
     for (const pkg of scopeConfig.packages) {
-      const filePath = getVersionFilePath(repoRoot, pkg, scopeConfig.versionSource);
+      const filePath = getVersionFilePath(
+        repoRoot,
+        pkg,
+        scopeConfig.versionSource,
+      );
       const relPath = path.relative(repoRoot, filePath);
-      const currentVersion = readVersion(repoRoot, pkg, scopeConfig.versionSource);
-      const newVersion = computeNewVersion(currentVersion, args.bump, args.preid, pkg.ecosystem);
+      const currentVersion = readVersion(
+        repoRoot,
+        pkg,
+        scopeConfig.versionSource,
+      );
+      const newVersion = computeNewVersion(
+        currentVersion,
+        args.bump,
+        args.preid,
+        pkg.ecosystem,
+      );
 
-      console.error(`[${args.scope}] ${pkg.name}: ${currentVersion} -> ${newVersion}`);
+      console.error(
+        `[${args.scope}] ${pkg.name}: ${currentVersion} -> ${newVersion}`,
+      );
 
       if (!args.dryRun) {
-        recordWritten(writeVersion(repoRoot, pkg, newVersion, scopeConfig.versionSource));
+        recordWritten(
+          writeVersion(repoRoot, pkg, newVersion, scopeConfig.versionSource),
+        );
         // Verify
         const written = readVersion(repoRoot, pkg, scopeConfig.versionSource);
         if (written !== newVersion) {
-          console.error(`ERROR: Verification failed for ${pkg.name}: expected ${newVersion}, got ${written}`);
+          console.error(
+            `ERROR: Verification failed for ${pkg.name}: expected ${newVersion}, got ${written}`,
+          );
           process.exit(1);
         }
       }

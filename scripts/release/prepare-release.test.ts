@@ -308,12 +308,13 @@ function haveUv(): boolean {
   return !probe.error && probe.status === 0;
 }
 
-async function buildFixture(
-  {
-    withDependent = false,
-    virtualReleased = false,
-  }: { withDependent?: boolean; virtualReleased?: boolean } = {},
-): Promise<string> {
+async function buildFixture({
+  withDependent = false,
+  virtualReleased = false,
+}: {
+  withDependent?: boolean;
+  virtualReleased?: boolean;
+} = {}): Promise<string> {
   const root = mkdtempSync(join(tmpdir(), "prepare-release-fixture-"));
   mkdirSync(join(root, "scripts/release"), { recursive: true });
   mkdirSync(join(root, "fixture-pkg"), { recursive: true });
@@ -354,7 +355,12 @@ async function buildFixture(
       // A virtual project has no build backend -- it is not installable.
       ...(virtualReleased
         ? ["[tool.uv]", "package = false", ""]
-        : ["[build-system]", 'requires = ["hatchling"]', 'build-backend = "hatchling.build"', ""]),
+        : [
+            "[build-system]",
+            'requires = ["hatchling"]',
+            'build-backend = "hatchling.build"',
+            "",
+          ]),
     ].join("\n"),
   );
 
@@ -439,9 +445,12 @@ test(
 
     assert.equal(selfEntryVersion(lock), "0.1.0", "fixture seed lock");
 
-    const result = await runPrepareRelease(["--scope", "fixture-py", "--bump", "minor"], {
-      PREPARE_RELEASE_ROOT: root,
-    });
+    const result = await runPrepareRelease(
+      ["--scope", "fixture-py", "--bump", "minor"],
+      {
+        PREPARE_RELEASE_ROOT: root,
+      },
+    );
     assert.equal(result.status, 0, `stderr: ${result.stderr}`);
 
     // stdout must stay parseable — uv's own output is discarded for this reason.
@@ -450,7 +459,11 @@ test(
 
     assert.match(readFileSync(pyproject, "utf8"), /^version = "0\.2\.0"$/m);
     // The regression: this stayed at 0.1.0 before the fix.
-    assert.equal(selfEntryVersion(lock), "0.2.0", "uv.lock self-entry not re-locked");
+    assert.equal(
+      selfEntryVersion(lock),
+      "0.2.0",
+      "uv.lock self-entry not re-locked",
+    );
 
     rmSync(root, { recursive: true, force: true });
   },
@@ -467,9 +480,12 @@ test(
   async () => {
     const root = await buildFixture();
 
-    const result = await runPrepareRelease(["--scope", "fixture-py", "--bump", "minor"], {
-      PREPARE_RELEASE_ROOT: root,
-    });
+    const result = await runPrepareRelease(
+      ["--scope", "fixture-py", "--bump", "minor"],
+      {
+        PREPARE_RELEASE_ROOT: root,
+      },
+    );
     assert.equal(result.status, 0, `stderr: ${result.stderr}`);
 
     const output = JSON.parse(result.stdout);
@@ -486,23 +502,30 @@ test(
 // A package with no uv.lock must not gain a phantom entry in `files`: the
 // workflow would `git add` a path that does not exist and abort the release.
 // (buildFixture seeds a real lock with `uv lock`, hence the same uv guard.)
-test("a Python bump with no uv.lock reports only the manifest", {
-  timeout: 120_000,
-  skip: haveUv() ? false : "uv not on PATH",
-}, async () => {
-  const root = await buildFixture();
-  rmSync(join(root, "fixture-pkg/uv.lock"), { force: true });
+test(
+  "a Python bump with no uv.lock reports only the manifest",
+  {
+    timeout: 120_000,
+    skip: haveUv() ? false : "uv not on PATH",
+  },
+  async () => {
+    const root = await buildFixture();
+    rmSync(join(root, "fixture-pkg/uv.lock"), { force: true });
 
-  const result = await runPrepareRelease(["--scope", "fixture-py", "--bump", "minor"], {
-    PREPARE_RELEASE_ROOT: root,
-  });
-  assert.equal(result.status, 0, `stderr: ${result.stderr}`);
+    const result = await runPrepareRelease(
+      ["--scope", "fixture-py", "--bump", "minor"],
+      {
+        PREPARE_RELEASE_ROOT: root,
+      },
+    );
+    assert.equal(result.status, 0, `stderr: ${result.stderr}`);
 
-  const output = JSON.parse(result.stdout);
-  assert.deepEqual(output.files, ["fixture-pkg/pyproject.toml"]);
+    const output = JSON.parse(result.stdout);
+    assert.deepEqual(output.files, ["fixture-pkg/pyproject.toml"]);
 
-  rmSync(root, { recursive: true, force: true });
-});
+    rmSync(root, { recursive: true, force: true });
+  },
+);
 
 // A released package can be consumed by another first-party package through a
 // `[tool.uv.sources]` path override. That consumer's uv.lock embeds the released
@@ -528,9 +551,12 @@ test(
       "dependent fixture seed lock",
     );
 
-    const result = await runPrepareRelease(["--scope", "fixture-py", "--bump", "minor"], {
-      PREPARE_RELEASE_ROOT: root,
-    });
+    const result = await runPrepareRelease(
+      ["--scope", "fixture-py", "--bump", "minor"],
+      {
+        PREPARE_RELEASE_ROOT: root,
+      },
+    );
     assert.equal(result.status, 0, `stderr: ${result.stderr}`);
 
     // The regression: this stayed at 0.1.0, so `uv lock --check` failed here.
@@ -575,7 +601,10 @@ test(
   "a Python version bump re-locks a dependent that records the `virtual` path form",
   { timeout: 120_000, skip: haveUv() ? false : "uv not on PATH" },
   async () => {
-    const root = await buildFixture({ withDependent: true, virtualReleased: true });
+    const root = await buildFixture({
+      withDependent: true,
+      virtualReleased: true,
+    });
     const depLock = join(root, "fixture-dep/uv.lock");
 
     // Guard the fixture itself: if uv ever stops emitting `virtual` here, this
@@ -585,11 +614,18 @@ test(
       /source = \{ virtual = "\.\.\/fixture-pkg" \}/,
       "fixture did not produce a `virtual` path source -- test would be vacuous",
     );
-    assert.equal(pathDepVersion(depLock, "../fixture-pkg"), "0.1.0", "dependent seed lock");
+    assert.equal(
+      pathDepVersion(depLock, "../fixture-pkg"),
+      "0.1.0",
+      "dependent seed lock",
+    );
 
-    const result = await runPrepareRelease(["--scope", "fixture-py", "--bump", "minor"], {
-      PREPARE_RELEASE_ROOT: root,
-    });
+    const result = await runPrepareRelease(
+      ["--scope", "fixture-py", "--bump", "minor"],
+      {
+        PREPARE_RELEASE_ROOT: root,
+      },
+    );
     assert.equal(result.status, 0, `stderr: ${result.stderr}`);
 
     assert.equal(
