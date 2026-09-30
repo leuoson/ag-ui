@@ -28,10 +28,10 @@ fi
 MAVEN_PACKAGES=$(jq -c '
   [
     .scopes | to_entries[]
-    | select(any(.value.packages[]; .ecosystem == "maven"))
+    | select(any(.value.packages[]; .ecosystem == "maven" and (.buildSystem // "maven") != "gradle"))
     | .value.versionSource as $versionSource
     | .value.packages[]
-    | select(.ecosystem == "maven")
+    | select(.ecosystem == "maven" and (.buildSystem // "maven") != "gradle")
     | {name: .name, path: .path, file: $versionSource, groupId: .groupId}
   ]
 ' "$CONFIG")

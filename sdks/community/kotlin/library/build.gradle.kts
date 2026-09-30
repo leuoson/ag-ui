@@ -1,6 +1,10 @@
 // Root build script for AG-UI-4K multiplatform library
 // All modules are configured individually - see each module's build.gradle.kts
 
+import groovy.json.JsonOutput
+import groovy.json.JsonSlurper
+import org.gradle.api.publish.tasks.GenerateModuleMetadata
+import org.gradle.api.tasks.bundling.AbstractArchiveTask
 import kotlinx.kover.gradle.plugin.dsl.KoverProjectExtension
 import org.gradle.api.publish.PublishingExtension
 import org.gradle.api.publish.maven.MavenPublication
@@ -31,6 +35,10 @@ version = "0.4.1"
 group = "com.ag-ui.community"
 
 allprojects {
+    tasks.withType<AbstractArchiveTask>().configureEach {
+        isPreserveFileTimestamps = false
+        isReproducibleFileOrder = true
+    }
     repositories {
         google()
         mavenCentral()
@@ -192,6 +200,7 @@ tasks.register("dokkaHtmlMultiModule") {
 afterEvaluate {
     jreleaser {
         gitRootSearch = true
+        dependsOnAssemble.set(false)
 
         // Project information
         project {
@@ -234,7 +243,7 @@ afterEvaluate {
                         active.set(org.jreleaser.model.Active.ALWAYS)
                         url.set("https://central.sonatype.com/api/v1/publisher")
 
-                        stagingRepository("build/staging-deploy")
+                        stagingRepository(providers.gradleProperty("releaseStagingRepository").orElse("build/staging-deploy").get())
 
                         namespace.set("com.ag-ui.community")
                         sign.set(true)
@@ -318,4 +327,76 @@ afterEvaluate {
         }
     }
     // --- End: The ENTIRE JReleaser Config ---
+}
+
+
+// Export configured Maven publications without building or deploying anything.
+// Coordinates come from MavenPublication, never from POM display names or target
+// suffix guesses (androidRelease publishes a -android artifact).
+tasks.register("exportReleaseInventory") {
+    group = "publishing"
+    description = "Exports the complete unsigned Kotlin Maven release inventory."
+    outputs.upToDateWhen { false }
+    doLast {
+        val sourceSha = providers.gradleProperty("releaseSourceSha").orNull
+            ?: error("-PreleaseSourceSha=<40 lowercase hex SHA> is required")
+        require(sourceSha.matches(Regex("[0-9a-f]{40}"))) { "Invalid release source SHA" }
+        val repoDir = rootDir.resolve("../../../..").canonicalFile
+        val config = JsonSlurper().parse(repoDir.resolve("scripts/release/release.config.json")) as Map<*, *>
+        val scopes = config["scopes"] as Map<*, *>
+        val scope = scopes["sdk-kotlin"] as? Map<*, *> ?: error("sdk-kotlin is not enrolled")
+        val source = "sdks/community/kotlin/library/build.gradle.kts"
+        require(scope["versionSource"] == source && scope["sharedVersion"] == true)
+        val configured = scope["packages"] as List<*>
+        val expectedNames = setOf("kotlin-core", "kotlin-client", "kotlin-tools")
+        val expectedPublications = setOf("kotlinMultiplatform", "jvm", "androidRelease", "iosArm64", "iosX64", "iosSimulatorArm64")
+        val logicalPackages = configured.map { entry ->
+            val pkg = entry as Map<*, *>
+            val name = pkg["name"] as String
+            val project = project(":$name")
+            val modulePath = project.projectDir.relativeTo(repoDir).invariantSeparatorsPath
+            require(name in expectedNames && pkg["path"] == modulePath)
+            require(pkg["ecosystem"] == "maven" && pkg["buildSystem"] == "gradle")
+            require(pkg["groupId"] == project.group.toString() && project.group == rootProject.group)
+            require(project.version == rootProject.version)
+            mapOf("name" to name, "version" to project.version.toString(), "path" to modulePath,
+                "file" to source, "groupId" to project.group.toString(), "buildSystem" to "gradle")
+        }
+        require(logicalPackages.size == 3 && logicalPackages.map { it["name"] }.toSet() == expectedNames)
+        val publications = logicalPackages.flatMap { pkg ->
+            val project = project(":${pkg["name"]}")
+            val publishing = project.extensions.getByType(PublishingExtension::class.java)
+            val configuredPublications = publishing.publications.withType(MavenPublication::class.java)
+            require(configuredPublications.map { it.name }.toSet() == expectedPublications) {
+                "Incomplete publication targets for ${project.path}"
+            }
+            configuredPublications.sortedBy { it.name }.map { publication ->
+                require(publication.groupId == pkg["groupId"] && publication.version == pkg["version"])
+                val base = "${publication.groupId.replace('.', '/')}/${publication.artifactId}/${publication.version}"
+                val stem = "${publication.artifactId}-${publication.version}"
+                val files = mutableListOf(mapOf("path" to "$base/$stem.pom", "role" to "pom"))
+                val metadataTaskName = "generateMetadataFileFor${publication.name.replaceFirstChar { it.uppercaseChar() }}Publication"
+                val metadataTask = project.tasks.findByName(metadataTaskName) as? GenerateModuleMetadata
+                if (metadataTask?.enabled == true) {
+                    files.add(mapOf("path" to "$base/$stem.module", "role" to "module"))
+                }
+                publication.artifacts.forEach { artifact ->
+                    val classifier = artifact.classifier?.takeIf { it.isNotBlank() }?.let { "-$it" } ?: ""
+                    files.add(mapOf("path" to "$base/$stem$classifier.${artifact.extension}",
+                        "role" to when (artifact.classifier) { "sources" -> "sources"; "javadoc" -> "javadoc"; else -> "payload" }))
+                }
+                mapOf("packageName" to pkg["name"], "projectPath" to project.path,
+                    "publicationName" to publication.name, "groupId" to publication.groupId,
+                    "artifactId" to publication.artifactId, "version" to publication.version,
+                    "files" to files.distinctBy { it["path"] }.sortedBy { it["path"] })
+            }
+        }
+        require(publications.size == 18)
+        val output = providers.gradleProperty("releaseInventory").orNull?.let { file(it) }
+            ?: layout.buildDirectory.file("release/inventory.json").get().asFile
+        output.parentFile.mkdirs()
+        output.writeText(JsonOutput.prettyPrint(JsonOutput.toJson(mapOf("schemaVersion" to 1,
+            "sourceSha" to sourceSha, "packages" to logicalPackages, "publications" to publications))) + "\n")
+        logger.lifecycle("Exported ${publications.size} release publications to $output")
+    }
 }

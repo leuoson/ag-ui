@@ -42,6 +42,8 @@ PACKAGES=$(jq -r '
 ' "$CONFIG")
 
 rc=0
+kotlin_manifest=""
+kotlin_failed=false
 while IFS=$'\t' read -r scope name path ecosystem build_system group_id; do
   [ -z "$scope" ] && continue
 
@@ -101,6 +103,25 @@ except Exception as e:
     print(f'ERROR: could not read PackageId from {os.environ[\"MANIFEST\"]}: {e}', file=sys.stderr)
     sys.exit(1)
 ") || { echo "ERROR: [$scope] $name: could not read PackageId from $path/*.csproj" >&2; rc=1; continue; }
+  elif [ "$ecosystem" = "maven" ] && [ "$build_system" = "gradle" ]; then
+    if [ "$kotlin_failed" = true ]; then
+      rc=1
+      continue
+    fi
+    if [ -z "$kotlin_manifest" ]; then
+      kotlin_manifest=$(python3 "$REPO_ROOT/scripts/release/kotlin-release.py" manifest --repo-root "$REPO_ROOT") || {
+        echo "ERROR: could not validate configured Kotlin Gradle manifest" >&2
+        kotlin_failed=true
+        rc=1
+        continue
+      }
+    fi
+    actual=$(printf '%s' "$kotlin_manifest" | jq -r --arg p "$path" '.[] | select(.path == $p) | .name')
+    actual_group=$(printf '%s' "$kotlin_manifest" | jq -r --arg p "$path" '.[] | select(.path == $p) | .groupId')
+    if [ "$group_id" != "$actual_group" ]; then
+      echo "ERROR: [$scope] $name: configured groupId '$group_id' != Gradle groupId '$actual_group'" >&2
+      rc=1
+    fi
   elif [ "$ecosystem" = "maven" ]; then
     manifest="$REPO_ROOT/$path/pom.xml"
     if [ ! -f "$manifest" ]; then
